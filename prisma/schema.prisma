@@ -1,0 +1,183 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model
+model User {
+  id                String     @id @default(cuid())
+  email             String     @unique
+  password_hash     String
+  name              String
+  bio               String?
+  profile_photo_url String?
+  privacy_setting   String     @default("public") // "public", "private", "limited"
+  role              String     @default("user") // "user", "guide", "organiser", "admin"
+  created_at        DateTime   @default(now())
+  updated_at        DateTime   @updatedAt
+
+  // Relations
+  reviews           Review[]
+  comments          Comment[]
+  saved_places      SavedPlace[]
+  created_events    Event[]      @relation("UserCreatedEvents")
+
+  @@map("users")
+}
+
+// Location/Place model
+model Place {
+  id                  String     @id @default(cuid())
+  name                String
+  description         String
+  type                String     @default("other")
+  latitude            Float?
+  longitude           Float?
+  coordinates         String     // JSON: { lat, lon } for now; PostGIS Point in future
+  difficulty          String     @default("moderate") // "easy", "moderate", "hard"
+  accessibility_notes String?
+  sustainability_score Int       @default(0)
+  safety_warnings     String?
+  facilities          String?    // JSON: { restrooms, parking, water }
+  created_at          DateTime   @default(now())
+  updated_at          DateTime   @updatedAt
+
+  // Relations
+  routes              Route[]
+  guided_tours        GuidedTour[]
+  events              Event[]
+  reviews             Review[]
+  saved_by            SavedPlace[]
+  comments            Comment[]
+
+  @@map("places")
+}
+
+// Route model (self-guided trails)
+model Route {
+  id              String     @id @default(cuid())
+  place_id        String
+  place           Place      @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  name            String
+  description     String
+  distance_km     Float
+  estimated_duration_hours Float
+  difficulty      String     @default("moderate")
+  waypoints       String?    // JSON array of coordinates
+  seasonal_notes  String?
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
+
+  // Relations
+  reviews         Review[]
+  events          Event[]
+
+  @@map("routes")
+}
+
+// GuidedTour model (professional guided experiences)
+model GuidedTour {
+  id              String     @id @default(cuid())
+  place_id        String
+  place           Place      @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  name            String
+  guide_id        String?
+  description     String
+  max_capacity    Int        @default(10)
+  price_cents     Int?       // in cents, e.g., 5999 = $59.99
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
+
+  // Relations
+  reviews         Review[]
+  events          Event[]
+
+  @@map("guided_tours")
+}
+
+// Event model (time-bound activities: workshops, meetups, tours)
+model Event {
+  id              String     @id @default(cuid())
+  name            String
+  description     String
+  organiser_id    String
+  organiser       User       @relation("UserCreatedEvents", fields: [organiser_id], references: [id], onDelete: Cascade)
+  place_id        String?
+  place           Place?     @relation(fields: [place_id], references: [id], onDelete: SetNull)
+  route_id        String?
+  route           Route?     @relation(fields: [route_id], references: [id], onDelete: SetNull)
+  guided_tour_id  String?
+  guided_tour     GuidedTour? @relation(fields: [guided_tour_id], references: [id], onDelete: SetNull)
+  start_time      DateTime
+  end_time        DateTime
+  coordinates     String?    // JSON: { lat, lon }
+  capacity        Int        @default(20)
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
+
+  // Relations
+  reviews         Review[]
+  comments        Comment[]
+
+  @@map("events")
+}
+
+// Review model (ratings and feedback)
+model Review {
+  id              String     @id @default(cuid())
+  user_id         String
+  user            User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place_id        String?
+  place           Place?     @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  route_id        String?
+  route           Route?     @relation(fields: [route_id], references: [id], onDelete: Cascade)
+  guided_tour_id  String?
+  guided_tour     GuidedTour? @relation(fields: [guided_tour_id], references: [id], onDelete: Cascade)
+  event_id        String?
+  event           Event?     @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  rating          Int        // 1-5 stars
+  text            String
+  visibility      String     @default("public") // "public", "private"
+  is_flagged      Boolean    @default(false)
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
+
+  @@map("reviews")
+}
+
+// Comment/Tip model (user advice without formal review)
+model Comment {
+  id              String     @id @default(cuid())
+  user_id         String
+  user            User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place_id        String?
+  place           Place?     @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  event_id        String?
+  event           Event?     @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  text            String
+  visibility      String     @default("public") // "public", "private"
+  created_at      DateTime   @default(now())
+  updated_at      DateTime   @updatedAt
+
+  @@map("comments")
+}
+
+// SavedPlace model (bookmarks/favorites)
+model SavedPlace {
+  id              String     @id @default(cuid())
+  user_id         String
+  user            User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  place_id        String
+  place           Place      @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  created_at      DateTime   @default(now())
+
+  @@unique([user_id, place_id])
+  @@map("saved_places")
+}
